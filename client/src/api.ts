@@ -297,7 +297,7 @@ export const setBallot = (sid: string, values: Record<number, number>) =>
 export const fetchSharedResults = (sid: string) => call<Results>("GET", `/api/s/${sid}/results`, pHeaders(sid));
 export const setSubmitted = (sid: string, submitted: boolean) =>
   call<{ submitted: boolean }>("PUT", `/api/s/${sid}/submitted`, pHeaders(sid), { submitted });
-export const suggestIdea = (sid: string, idea: { title: string; summary: string }) =>
+export const suggestIdea = (sid: string, idea: { title: string; summary: string; columnId?: number }) =>
   call<{ idea: Idea }>("POST", `/api/s/${sid}/ideas`, pHeaders(sid), idea);
 
 // ---- organizer ---------------------------------------------------------------------------

@@ -253,10 +253,10 @@ export function countIdeasBy(db: DB, sid: string, token: string): number {
 }
 
 /**
- * A participant suggests an option (setup phase only). It lands in the poll's ungrouped section. The author is
- * stored but never shown to participants.
+ * A participant suggests an option (setup phase only). It lands in the group they chose, or in the poll's ungrouped
+ * section when they chose none. The group must belong to this poll. The author is stored but never shown to participants.
  */
-export function addIdea(db: DB, sid: string, token: string, input: { title?: string; summary?: string }, now = Date.now()): Idea {
+export function addIdea(db: DB, sid: string, token: string, input: { title?: string; summary?: string; columnId?: number }, now = Date.now()): Idea {
   reconcile(db, sid, now);
   return db.transaction(() => {
     if (!getParticipant(db, sid, token)) throw new VoteError("unknown_participant", "Please rejoin the poll.");
@@ -268,7 +268,13 @@ export function addIdea(db: DB, sid: string, token: string, input: { title?: str
     const total = (db.prepare("SELECT COUNT(*) AS n FROM ideas WHERE session_id = ?").get(sid) as { n: number }).n;
     if (total >= MAX_IDEAS) throw new VoteError("full", "This poll has reached its option limit.");
     const f = cleanIdeaFields({ title: input.title, summary: input.summary });
-    const columnId = groupColumnId(db, sid);
+    let columnId: number;
+    if (input.columnId === undefined || input.columnId === null) columnId = groupColumnId(db, sid);
+    else {
+      const col = db.prepare("SELECT id FROM columns WHERE id = ? AND session_id = ?").get(input.columnId, sid) as { id: number } | undefined;
+      if (!col) throw new VoteError("unknown_column", "That group is not in this poll.");
+      columnId = col.id;
+    }
     const id = Number(
       db
         .prepare("INSERT INTO ideas (session_id, column_id, code, audience, title, summary, details, author_token) VALUES (?, ?, '', '', ?, ?, '', ?)")

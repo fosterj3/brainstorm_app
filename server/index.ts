@@ -206,10 +206,12 @@ export function buildApp(db: DB, opts: AppOptions = {}) {
     return { submitted };
   });
 
-  app.post<{ Params: { sid: string }; Body: { title?: string; summary?: string } }>("/api/s/:sid/ideas", async (req) => {
+  app.post<{ Params: { sid: string }; Body: { title?: string; summary?: string; columnId?: unknown } }>("/api/s/:sid/ideas", async (req) => {
     const sid = sidOf(req);
     const token = tokenOf(req);
-    const idea = addIdea(db, sid, token, req.body ?? {}, now());
+    const { title, summary, columnId } = req.body ?? {};
+    // Only a whole number counts as a group choice; anything else means "no group chosen".
+    const idea = addIdea(db, sid, token, { title, summary, columnId: Number.isInteger(columnId) ? (columnId as number) : undefined }, now());
     hub.broadcast(sid, { type: "ideas", ideas: listIdeas(db, sid) });
     hub.toFacilitators(sid, { type: "refresh" });
     return { idea, ideasAdded: countIdeasBy(db, sid, token) };

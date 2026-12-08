@@ -29,8 +29,8 @@ export function Board(props: {
   columns: Column[];
   ideas: Idea[];
   vote?: VoteUi;
-  /** Rendered at the end of the ungrouped section, e.g. the "Add your own option" tile. */
-  groupExtra?: ComponentChildren;
+  /** Rendered at the end of every group and of the ungrouped section, e.g. the "Add your own option" tile. */
+  addTile?: (column: Column) => ComponentChildren;
   /** Show the ungrouped section even when it has no options yet. */
   showEmptyGroup?: boolean;
 }) {
@@ -45,11 +45,12 @@ export function Board(props: {
 
   // No named groups: skip the column chrome and show the options as one plain list.
   if (!columns.some((c) => c.kind === "normal")) {
+    const tile = columns[0] && props.addTile?.(columns[0]);
     return (
       <div class="board flat" style={{ "--c": "var(--tint-4)" }}>
         <ul class="cards">
           {ideas.map((idea) => <Card key={idea.id} idea={idea} vote={vote} />)}
-          {props.groupExtra && <li class="card-slot">{props.groupExtra}</li>}
+          {tile && <li class="card-slot">{tile}</li>}
         </ul>
       </div>
     );
@@ -64,6 +65,7 @@ export function Board(props: {
         const items = ideas.filter((i) => i.columnId === col.id);
         const open = !collapsed.has(col.id);
         const starred = vote ? items.filter((i) => given(i.id)).length : 0;
+        const tile = props.addTile?.(col);
         return (
           <section class="column" key={col.id} style={{ "--c": col.color }}>
             <h2>
@@ -78,7 +80,7 @@ export function Board(props: {
             <div id={`col-${col.id}`} hidden={!open}>
               <ul class="cards">
                 {items.map((idea) => <Card key={idea.id} idea={idea} vote={vote} />)}
-                {col.kind === "group" && props.groupExtra && <li class="card-slot">{props.groupExtra}</li>}
+                {tile && <li class="card-slot">{tile}</li>}
               </ul>
               {items.length === 0 && col.kind === "normal" && <p class="empty">No options in this group yet.</p>}
             </div>

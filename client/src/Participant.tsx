@@ -271,9 +271,12 @@ function Voting(props: { sid: string; data: BoardData; setData: SetData; refresh
       : "You didn't press Submit, but your answers were saved and counted."
     : method === "dots" ? "Your votes are saved." : "Your answers are saved.";
   const ctx = { votesPerPerson: settings.votesPerPerson, limits, optionCount: ideas.length };
-  const adding = canSuggest ? <SuggestTile sid={sid} left={settings.ideasPerPerson - me!.ideasAdded} onAdded={refresh} />
-    : ideasClosed ? <div class="add-tile closed" role="note"><strong>Adding options is closed</strong><span class="hint">New options can only be added before voting starts.</span></div>
+  // The "add your own option" tile for one group (or the ungrouped section). The "closed" note shows only once.
+  const addTile = (col?: Column) =>
+    canSuggest ? <SuggestTile sid={sid} column={col} left={settings.ideasPerPerson - me!.ideasAdded} onAdded={refresh} />
+    : ideasClosed && (!col || col.kind === "group") ? <div class="add-tile closed" role="note"><strong>Adding options is closed</strong><span class="hint">New options can only be added before voting starts.</span></div>
     : undefined;
+  const adding = addTile(); // rank polls show one tile, which adds to the ungrouped section
 
   return (
     <>
@@ -343,7 +346,7 @@ function Voting(props: { sid: string; data: BoardData; setData: SetData; refresh
             ideas={ideas}
             vote={{ method, votes, ballot, limits, enabled: voting, full: method === "dots" && full, onToggle: toggle, onSetValue: setValue }}
             showEmptyGroup={canSuggest || ideasClosed}
-            groupExtra={adding}
+            addTile={addTile}
           />
         )}
       </main>
@@ -401,7 +404,7 @@ function SharedResults({ sid, columns }: { sid: string; columns: Column[] }) {
 }
 
 /** The dashed "Add your own option" tile in the ungrouped section. */
-function SuggestTile({ sid, left, onAdded }: { sid: string; left: number; onAdded: () => void }) {
+function SuggestTile({ sid, column, left, onAdded }: { sid: string; column?: Column; left: number; onAdded: () => void }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
@@ -413,7 +416,7 @@ function SuggestTile({ sid, left, onAdded }: { sid: string; left: number; onAdde
     setBusy(true);
     setError("");
     try {
-      await api.suggestIdea(sid, { title, summary });
+      await api.suggestIdea(sid, { title, summary, columnId: column?.id });
       setTitle(""); setSummary(""); setOpen(false);
       onAdded();
     } catch (err) {
@@ -427,16 +430,18 @@ function SuggestTile({ sid, left, onAdded }: { sid: string; left: number; onAdde
       <button class="add-tile" onClick={() => setOpen(true)}>
         <span class="plus" aria-hidden="true">+</span>
         <strong>Add your own option</strong>
-        <span class="hint">It joins the poll for everyone to vote on. {left} left. You can add options until voting starts.</span>
+        <span class="hint">
+          {column?.kind === "normal" ? `It goes in ${column.name} and ` : "It "}joins the poll for everyone to vote on. {left} left. You can add options until voting starts.
+        </span>
       </button>
     );
   }
   return (
-    <form class="add-form" onSubmit={submit} aria-label="Add your own option">
-      <label for="s-title">Title</label>
-      <input id="s-title" value={title} maxLength={120} required autoFocus onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
-      <label for="s-sum">One or two sentences</label>
-      <textarea id="s-sum" value={summary} maxLength={400} rows={3} onInput={(e) => setSummary((e.target as HTMLTextAreaElement).value)} />
+    <form class="add-form" onSubmit={submit} aria-label={column?.kind === "normal" ? `Add your own option to ${column.name}` : "Add your own option"}>
+      <label for={`s-title-${column?.id ?? 0}`}>Title</label>
+      <input id={`s-title-${column?.id ?? 0}`} value={title} maxLength={120} required autoFocus onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
+      <label for={`s-sum-${column?.id ?? 0}`}>One or two sentences</label>
+      <textarea id={`s-sum-${column?.id ?? 0}`} value={summary} maxLength={400} rows={3} onInput={(e) => setSummary((e.target as HTMLTextAreaElement).value)} />
       <p role="alert" class="error" hidden={!error}>{error}</p>
       <div class="row">
         <button class="primary" type="submit" disabled={busy || !title.trim()}>Add option</button>

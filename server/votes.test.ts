@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DB } from "./db";
 import { newBoard } from "./testutil";
-import { listIdeas } from "./ideas";
+import { createColumn, listIdeas } from "./ideas";
+import { createSession } from "./sessions";
 import {
   VoteError, addIdea, countIdeasBy, getCounts, getSettings, getVotes, join, setSetting, setSubmitted, setVote,
 } from "./votes";
@@ -151,6 +152,23 @@ describe("participant-suggested ideas", () => {
     const idea = addIdea(db, sid, token, { title: "A" });
     const group = db.prepare("SELECT id FROM columns WHERE session_id = ? AND kind = 'group'").get(sid) as { id: number };
     expect(idea.columnId).toBe(group.id);
+  });
+  it("puts a suggestion in the group the person chose", () => {
+    const other = createColumn(db, sid, { name: "Beta" });
+    const idea = addIdea(db, sid, token, { title: "A", columnId: other.id });
+    expect(idea.columnId).toBe(other.id);
+    expect(listIdeas(db, sid).find((i) => i.id === idea.id)?.columnId).toBe(other.id);
+  });
+  it("also accepts the ungrouped section as the chosen place", () => {
+    const group = db.prepare("SELECT id FROM columns WHERE session_id = ? AND kind = 'group'").get(sid) as { id: number };
+    expect(addIdea(db, sid, token, { title: "A", columnId: group.id }).columnId).toBe(group.id);
+  });
+  it("refuses a group that belongs to another poll", () => {
+    const { id: otherSid } = createSession(db, { title: "Another" }, 0);
+    const foreign = createColumn(db, otherSid, { name: "Elsewhere" });
+    expect(code(() => addIdea(db, sid, token, { title: "A", columnId: foreign.id }))).toBe("unknown_column");
+    expect(code(() => addIdea(db, sid, token, { title: "A", columnId: 99999 }))).toBe("unknown_column");
+    expect(countIdeasBy(db, sid, token)).toBe(0);
   });
   it("lets a suggested idea be starred like any other", () => {
     const idea = addIdea(db, sid, token, { title: "A" });
