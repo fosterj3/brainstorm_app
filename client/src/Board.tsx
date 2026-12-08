@@ -31,6 +31,8 @@ export function Board(props: {
   vote?: VoteUi;
   /** Rendered at the end of every group and of the ungrouped section, e.g. the "Add your own option" tile. */
   addTile?: (column: Column) => ComponentChildren;
+  /** Rendered inside a card, e.g. Edit and Remove for an option the person added. */
+  cardExtra?: (idea: Idea) => ComponentChildren;
   /** Show the ungrouped section even when it has no options yet. */
   showEmptyGroup?: boolean;
 }) {
@@ -49,7 +51,7 @@ export function Board(props: {
     return (
       <div class="board flat" style={{ "--c": "var(--tint-4)" }}>
         <ul class="cards">
-          {ideas.map((idea) => <Card key={idea.id} idea={idea} vote={vote} />)}
+          {ideas.map((idea) => <Card key={idea.id} idea={idea} vote={vote} extra={props.cardExtra?.(idea)} />)}
           {tile && <li class="card-slot">{tile}</li>}
         </ul>
       </div>
@@ -79,7 +81,7 @@ export function Board(props: {
             {col.description && <p class="column-desc">{col.description}</p>}
             <div id={`col-${col.id}`} hidden={!open}>
               <ul class="cards">
-                {items.map((idea) => <Card key={idea.id} idea={idea} vote={vote} />)}
+                {items.map((idea) => <Card key={idea.id} idea={idea} vote={vote} extra={props.cardExtra?.(idea)} />)}
                 {tile && <li class="card-slot">{tile}</li>}
               </ul>
               {items.length === 0 && col.kind === "normal" && <p class="empty">No options in this group yet.</p>}
@@ -91,7 +93,7 @@ export function Board(props: {
   );
 }
 
-function Card({ idea, vote }: { idea: Idea; vote?: VoteUi }) {
+function Card({ idea, vote, extra }: { idea: Idea; vote?: VoteUi; extra?: ComponentChildren }) {
   const [open, setOpen] = useState(false);
   const method = vote?.method ?? "dots";
   const value = vote?.ballot[idea.id];
@@ -124,6 +126,7 @@ function Card({ idea, vote }: { idea: Idea; vote?: VoteUi }) {
         {vote && method === "score" && <ScoreControl idea={idea} vote={vote} value={value} />}
         {vote && method === "points" && <PointsControl idea={idea} vote={vote} value={value} />}
       </div>
+      {extra}
     </li>
   );
 }

@@ -18,7 +18,7 @@ import {
 import { applyAction, getSettings, reconcile, updateSettings, type Action, type Method } from "./session";
 import { createSession, deleteSession, getBoardMeta, getSummary, purgeIdle, sessionsWithDeadline, sessionsWithRunningTimer, touch, updateBoardMeta, verifyAdmin, type CreateInput } from "./sessions";
 import { getLimits } from "./ballots";
-import { addIdea, clearResponses, countIdeasBy, getBallot, getCounts, getParticipant, getPending, getPendingTokens, getVotes, join, listPeople, removalRisk, removeParticipant, setBallot, setSubmitted, setVote } from "./votes";
+import { addIdea, clearResponses, countIdeasBy, deleteOwnIdea, editOwnIdea, myIdeaIds, getBallot, getCounts, getParticipant, getPending, getPendingTokens, getVotes, join, listPeople, removalRisk, removeParticipant, setBallot, setSubmitted, setVote } from "./votes";
 
 export interface AppOptions {
   now?: () => number;
@@ -162,6 +162,7 @@ export function buildApp(db: DB, opts: AppOptions = {}) {
         /** Option id to value: 1 per dot, or a rank, score or points. Only this person's own ballot. */
         ballot: getBallot(db, sid, me.token),
         ideasAdded: countIdeasBy(db, sid, me.token),
+        myIdeas: myIdeaIds(db, sid, me.token),
         submitted: !!me.submitted,
       },
     };
@@ -215,6 +216,23 @@ export function buildApp(db: DB, opts: AppOptions = {}) {
     hub.broadcast(sid, { type: "ideas", ideas: listIdeas(db, sid) });
     hub.toFacilitators(sid, { type: "refresh" });
     return { idea, ideasAdded: countIdeasBy(db, sid, token) };
+  });
+
+  app.put<{ Params: { sid: string; id: string }; Body: { title?: string; summary?: string } }>("/api/s/:sid/ideas/:id", async (req) => {
+    const sid = sidOf(req);
+    const idea = editOwnIdea(db, sid, tokenOf(req), Number(req.params.id), { title: req.body?.title, summary: req.body?.summary }, now());
+    hub.broadcast(sid, { type: "ideas", ideas: listIdeas(db, sid) });
+    hub.toFacilitators(sid, { type: "refresh" });
+    return { idea };
+  });
+
+  app.delete<{ Params: { sid: string; id: string } }>("/api/s/:sid/ideas/:id", async (req) => {
+    const sid = sidOf(req);
+    const token = tokenOf(req);
+    deleteOwnIdea(db, sid, token, Number(req.params.id), now());
+    hub.broadcast(sid, { type: "ideas", ideas: listIdeas(db, sid) });
+    hub.toFacilitators(sid, { type: "refresh" });
+    return { ideasAdded: countIdeasBy(db, sid, token) };
   });
 
   // ---- organizer (secret key in the x-admin-key header) ----------------------------------

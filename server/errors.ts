@@ -4,6 +4,7 @@ export type ErrorCode =
   | "cap_reached"
   | "unknown_idea"
   | "unknown_column"
+  | "not_yours"
   | "unknown_session"
   | "unknown_participant"
   | "name_taken"
@@ -27,6 +28,7 @@ export class VoteError extends Error {
 }
 
 export const HTTP_STATUS: Record<ErrorCode, number> = {
+  not_yours: 403,
   locked: 403,
   not_started: 403,
   cap_reached: 409,

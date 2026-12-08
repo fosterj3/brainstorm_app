@@ -28,7 +28,7 @@ Words in the product: **poll**, **options** (optionally in **groups**), **votes*
 - Joins by entering a name. Sees the options (in colored groups if there are any), readable on laptop and phone. Cards show title, short description and a "Details" disclosure, plus a code and tag only if the organizer set them.
 - Votes for up to the cap with a visible "2 of 3 votes used" counter and easy un-vote/re-vote until voting locks. A hard cap, enforced by the server.
 - Votes are private: no running totals anywhere.
-- Can add their own options (before voting starts) via the dashed "Add your own option" tile, which appears in every group and in the ungrouped section; the option goes in the section whose tile was used (`columnId`, checked server-side to belong to the poll). Rank polls show one tile that adds to the ungrouped section. The author is stored but never shown to participants.
+- Can add their own options (before voting starts) via the dashed "Add your own option" tile, which appears in every group and in the ungrouped section; the option goes in the section whose tile was used (`columnId`, checked server-side to belong to the poll). Rank polls show one tile that adds to the ungrouped section. The author is stored but never shown to participants. People can edit or remove their own added options until voting starts (`editOwnIdea`, `deleteOwnIdea`; the board response carries `me.myIdeas`, only that person's own ids; other people's options give `not_yours`).
 - Countdown synced to the server's clock. "Submit my votes" feeds the organizer's count; edits stay possible until lock.
 
 ### Data model

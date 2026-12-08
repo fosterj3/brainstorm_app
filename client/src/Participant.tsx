@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as api from "./api";
-import type { Board as BoardData, Column, Results } from "./api";
+import type { Board as BoardData, Column, Idea, Results } from "./api";
 import { Board } from "./Board";
 import { Countdown, remainingMs } from "./Countdown";
 import { participantTour, Tour, TourButton, useTour } from "./Help";
@@ -276,6 +276,12 @@ function Voting(props: { sid: string; data: BoardData; setData: SetData; refresh
     canSuggest ? <SuggestTile sid={sid} column={col} left={settings.ideasPerPerson - me!.ideasAdded} onAdded={refresh} />
     : ideasClosed && (!col || col.kind === "group") ? <div class="add-tile closed" role="note"><strong>Adding options is closed</strong><span class="hint">New options can only be added before voting starts.</span></div>
     : undefined;
+  // Edit and Remove for options this person added, until voting starts.
+  const mineIds = new Set(me!.myIdeas ?? []);
+  const cardExtra = (idea: Idea) =>
+    settings.ideasOpen && settings.phase === "setup" && mineIds.has(idea.id)
+      ? <MyOption sid={sid} idea={idea} onChanged={refresh} />
+      : undefined;
   const adding = addTile(); // rank polls show one tile, which adds to the ungrouped section
 
   return (
@@ -347,6 +353,7 @@ function Voting(props: { sid: string; data: BoardData; setData: SetData; refresh
             vote={{ method, votes, ballot, limits, enabled: voting, full: method === "dots" && full, onToggle: toggle, onSetValue: setValue }}
             showEmptyGroup={(canSuggest || ideasClosed) && !columns.some((c) => c.kind === "normal")}
             addTile={addTile}
+            cardExtra={cardExtra}
           />
         )}
       </main>
@@ -400,6 +407,55 @@ function SharedResults({ sid, columns }: { sid: string; columns: Column[] }) {
         </>
       )}
     </section>
+  );
+}
+
+/** Edit and Remove for an option this person added. Shown only until voting starts. */
+function MyOption({ sid, idea, onChanged }: { sid: string; idea: Idea; onChanged: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(idea.title);
+  const [summary, setSummary] = useState(idea.summary);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const run = async (job: () => Promise<unknown>, after?: () => void) => {
+    setBusy(true);
+    setError("");
+    try {
+      await job();
+      after?.();
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(false);
+  };
+
+  if (!editing) {
+    return (
+      <div class="my-option">
+        <span class="hint">You added this.</span>
+        <button class="link small" onClick={() => { setTitle(idea.title); setSummary(idea.summary); setEditing(true); }} aria-label={`Edit ${idea.title}`}>Edit</button>
+        <button
+          class="link small" disabled={busy} aria-label={`Remove ${idea.title}`}
+          onClick={() => { if (window.confirm(`Remove "${idea.title}" from the poll?`)) run(() => api.deleteMyIdea(sid, idea.id)); }}
+        >Remove</button>
+        <p role="alert" class="error" hidden={!error}>{error}</p>
+      </div>
+    );
+  }
+  return (
+    <form class="add-form" onSubmit={(e) => { e.preventDefault(); run(() => api.editMyIdea(sid, idea.id, { title, summary }), () => setEditing(false)); }} aria-label={`Edit ${idea.title}`}>
+      <label for={`e-title-${idea.id}`}>Title</label>
+      <input id={`e-title-${idea.id}`} value={title} maxLength={120} required autoFocus onInput={(e) => setTitle((e.target as HTMLInputElement).value)} />
+      <label for={`e-sum-${idea.id}`}>One or two sentences</label>
+      <textarea id={`e-sum-${idea.id}`} value={summary} maxLength={400} rows={3} onInput={(e) => setSummary((e.target as HTMLTextAreaElement).value)} />
+      <p role="alert" class="error" hidden={!error}>{error}</p>
+      <div class="row">
+        <button class="primary" type="submit" disabled={busy || !title.trim()}>Save</button>
+        <button class="secondary" type="button" onClick={() => setEditing(false)}>Cancel</button>
+      </div>
+    </form>
   );
 }
 

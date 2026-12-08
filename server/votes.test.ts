@@ -4,7 +4,7 @@ import { newBoard } from "./testutil";
 import { createColumn, listIdeas } from "./ideas";
 import { createSession } from "./sessions";
 import {
-  VoteError, addIdea, countIdeasBy, getCounts, getSettings, getVotes, join, setSetting, setSubmitted, setVote,
+  VoteError, addIdea, countIdeasBy, deleteOwnIdea, editOwnIdea, myIdeaIds, getCounts, getSettings, getVotes, join, setSetting, setSubmitted, setVote,
 } from "./votes";
 
 let db: DB;
@@ -169,6 +169,33 @@ describe("participant-suggested ideas", () => {
     expect(code(() => addIdea(db, sid, token, { title: "A", columnId: foreign.id }))).toBe("unknown_column");
     expect(code(() => addIdea(db, sid, token, { title: "A", columnId: 99999 }))).toBe("unknown_column");
     expect(countIdeasBy(db, sid, token)).toBe(0);
+  });
+  it("lets the author edit and remove their own option before voting starts", () => {
+    const idea = addIdea(db, sid, token, { title: "A", summary: "x" });
+    expect(myIdeaIds(db, sid, token)).toEqual([idea.id]);
+    const edited = editOwnIdea(db, sid, token, idea.id, { title: " Better  title ", summary: "y" });
+    expect(edited.title).toBe("Better title");
+    expect(listIdeas(db, sid).find((i) => i.id === idea.id)?.summary).toBe("y");
+    expect(code(() => editOwnIdea(db, sid, token, idea.id, { title: "  " }))).toBe("invalid_idea");
+    deleteOwnIdea(db, sid, token, idea.id);
+    expect(listIdeas(db, sid).some((i) => i.id === idea.id)).toBe(false);
+    expect(countIdeasBy(db, sid, token)).toBe(0); // the allowance comes back
+  });
+  it("never lets someone change an option they did not add", () => {
+    const mine = addIdea(db, sid, token, { title: "A" });
+    const sam = join(db, sid, "Sam").token;
+    expect(code(() => editOwnIdea(db, sid, sam, mine.id, { title: "Hijack" }))).toBe("not_yours");
+    expect(code(() => deleteOwnIdea(db, sid, sam, mine.id))).toBe("not_yours");
+    const organizers = listIdeas(db, sid).find((i) => i.title !== "A")!;
+    expect(code(() => deleteOwnIdea(db, sid, token, organizers.id))).toBe("not_yours");
+    const { id: otherSid } = createSession(db, { title: "Another" }, 0);
+    expect(code(() => deleteOwnIdea(db, otherSid, token, mine.id))).toBe("unknown_participant");
+  });
+  it("refuses edits and removals once voting has started", () => {
+    const idea = addIdea(db, sid, token, { title: "A" });
+    setSetting(db, sid, "phase", "voting");
+    expect(code(() => editOwnIdea(db, sid, token, idea.id, { title: "B" }))).toBe("ideas_closed");
+    expect(code(() => deleteOwnIdea(db, sid, token, idea.id))).toBe("ideas_closed");
   });
   it("lets a suggested idea be starred like any other", () => {
     const idea = addIdea(db, sid, token, { title: "A" });

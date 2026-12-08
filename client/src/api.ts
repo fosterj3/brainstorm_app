@@ -64,7 +64,7 @@ export interface Board {
   ideas: Idea[];
   limits: Limits;
   /** ballot maps option id to value: 1 per dot, or a rank, score or points. Only this person's own. */
-  me: { name: string; votes: number[]; ballot: Record<number, number>; ideasAdded: number; submitted: boolean } | null;
+  me: { name: string; votes: number[]; ballot: Record<number, number>; ideasAdded: number; myIdeas?: number[]; submitted: boolean } | null;
 }
 export interface Counts {
   joined: number;
@@ -299,6 +299,10 @@ export const setSubmitted = (sid: string, submitted: boolean) =>
   call<{ submitted: boolean }>("PUT", `/api/s/${sid}/submitted`, pHeaders(sid), { submitted });
 export const suggestIdea = (sid: string, idea: { title: string; summary: string; columnId?: number }) =>
   call<{ idea: Idea }>("POST", `/api/s/${sid}/ideas`, pHeaders(sid), idea);
+export const editMyIdea = (sid: string, id: number, idea: { title: string; summary: string }) =>
+  call<{ idea: Idea }>("PUT", `/api/s/${sid}/ideas/${id}`, pHeaders(sid), idea);
+export const deleteMyIdea = (sid: string, id: number) =>
+  call<{ ideasAdded: number }>("DELETE", `/api/s/${sid}/ideas/${id}`, pHeaders(sid));
 
 // ---- organizer ---------------------------------------------------------------------------
 

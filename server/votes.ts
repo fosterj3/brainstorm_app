@@ -252,6 +252,41 @@ export function countIdeasBy(db: DB, sid: string, token: string): number {
   return (db.prepare("SELECT COUNT(*) AS n FROM ideas WHERE session_id = ? AND author_token = ?").get(sid, token) as { n: number }).n;
 }
 
+/** The ids of the options this person added. Only ever sent back to that same person. */
+export function myIdeaIds(db: DB, sid: string, token: string): number[] {
+  return (db.prepare("SELECT id FROM ideas WHERE session_id = ? AND author_token = ? ORDER BY id").all(sid, token) as { id: number }[]).map((r) => r.id);
+}
+
+/** Checks that this person may still change or remove this option: it is theirs, and voting has not started. */
+function ownIdeaOrThrow(db: DB, sid: string, token: string, id: number) {
+  if (!getParticipant(db, sid, token)) throw new VoteError("unknown_participant", "Please rejoin the poll.");
+  const { phase, ideasOpen } = getSettings(db, sid);
+  if (phase !== "setup" || !ideasOpen) throw new VoteError("ideas_closed", "Options can only be changed before voting starts.");
+  const row = db.prepare("SELECT id FROM ideas WHERE id = ? AND session_id = ? AND author_token = ?").get(id, sid, token);
+  if (!row) throw new VoteError("not_yours", "You can only change options you added yourself.");
+}
+
+/** A participant changes the title or description of an option they added (setup phase only). */
+export function editOwnIdea(db: DB, sid: string, token: string, id: number, input: { title?: string; summary?: string }, now = Date.now()): Idea {
+  reconcile(db, sid, now);
+  return db.transaction(() => {
+    ownIdeaOrThrow(db, sid, token, id);
+    const f = cleanIdeaFields({ title: input.title, summary: input.summary });
+    db.prepare("UPDATE ideas SET title = ?, summary = ? WHERE id = ? AND session_id = ?").run(f.title, f.summary, id, sid);
+    const cur = db.prepare("SELECT column_id AS columnId FROM ideas WHERE id = ?").get(id) as { columnId: number };
+    return { id, columnId: cur.columnId, code: "", audience: "", title: f.title, summary: f.summary, details: "" };
+  })();
+}
+
+/** A participant removes an option they added (setup phase only). Any picks on it go with it. */
+export function deleteOwnIdea(db: DB, sid: string, token: string, id: number, now = Date.now()) {
+  reconcile(db, sid, now);
+  db.transaction(() => {
+    ownIdeaOrThrow(db, sid, token, id);
+    db.prepare("DELETE FROM ideas WHERE id = ? AND session_id = ?").run(id, sid);
+  })();
+}
+
 /**
  * A participant suggests an option (setup phase only). It lands in the group they chose, or in the poll's ungrouped
  * section when they chose none. The group must belong to this poll. The author is stored but never shown to participants.

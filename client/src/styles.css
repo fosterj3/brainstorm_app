@@ -295,6 +295,9 @@ button.primary:hover, .button-link.primary:hover { background: var(--brand-hover
 .step:disabled { opacity: 0.4; cursor: not-allowed; }
 .link.small, .secondary.small { font-size: 0.85rem; padding: 0.3rem 0.6rem; }
 .link.small { padding: 0.3rem; }
+.my-option { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; margin-top: 0.5rem; padding-top: 0.4rem; border-top: 1px dashed var(--line); }
+.my-option .hint { margin-right: auto; }
+.my-option .error { flex-basis: 100%; }
 
 .ranker { max-width: 760px; margin: 1rem auto 0; }
 .rank-title { font-size: 1.1rem; margin: 1rem 0 0.2rem; }
