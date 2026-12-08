@@ -53,6 +53,9 @@ export function createSession(db: DB, input: CreateInput, now = Date.now()): { i
   const mode = input.mode === undefined || input.mode === "" ? "live" : MODES.find((m) => m === input.mode);
   if (!mode) throw new VoteError("bad_input", "Choose whether this is a live session or an open poll.");
   const settings = obj(input.settings);
+  // An open poll that lets people add options starts in an "adding ideas" stage. The organizer opens it for voting
+  // later and picks the closing time then, so a deadline given here is not used.
+  const adding = mode === "poll" && settings.ideasOpen === true;
   return db.transaction(() => {
     const { n } = db.prepare("SELECT COUNT(*) AS n FROM sessions").get() as { n: number };
     if (n >= MAX_SESSIONS) throw new VoteError("full", "This site is at capacity. Please try again later.");
@@ -93,17 +96,19 @@ export function createSession(db: DB, input: CreateInput, now = Date.now()): { i
       namedResults: settings.namedResults as boolean | undefined,
       ideasPerPerson: settings.ideasPerPerson as number | undefined,
       autoLock: settings.autoLock as boolean | undefined,
-      ideasOpen: mode === "live" ? (settings.ideasOpen as boolean | undefined) : false,
+      ideasOpen: mode === "live" ? (settings.ideasOpen as boolean | undefined) : adding,
       timerSeconds: mode === "live" ? (settings.timerSeconds as number | null | undefined) : undefined,
     }, now);
 
     if (mode === "poll") {
       const { n: count } = db.prepare("SELECT COUNT(*) AS n FROM ideas WHERE session_id = ?").get(id) as { n: number };
-      if (count < 2) throw new VoteError("bad_input", "An open poll needs at least two options.");
+      if (!adding && count < 2) throw new VoteError("bad_input", "An open poll needs at least two options.");
       setSetting(db, id, "mode", "poll");
       if (settings.shareResults === true) setSetting(db, id, "share_results", true);
-      if (input.deadline !== undefined && input.deadline !== null && input.deadline !== "") setSetting(db, id, "deadline", checkDeadline(input.deadline, now));
-      setSetting(db, id, "phase", "voting"); // an open poll takes votes from the moment it is created
+      if (!adding) {
+        if (input.deadline !== undefined && input.deadline !== null && input.deadline !== "") setSetting(db, id, "deadline", checkDeadline(input.deadline, now));
+        setSetting(db, id, "phase", "voting"); // an open poll takes votes from the moment it is created
+      }
     }
     return { id, adminKey };
   })();

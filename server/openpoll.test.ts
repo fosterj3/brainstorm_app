@@ -31,6 +31,55 @@ function openPoll(extra: Record<string, unknown> = {}, db: DB = openDb(":memory:
   return { db, ...made };
 }
 
+describe("an open poll that lets people add options first", () => {
+  /** Created at T0 with adding switched on. Any deadline given at creation is ignored. */
+  const addingPoll = (extra: Record<string, unknown> = {}) => {
+    const db = openDb(":memory:");
+    const made = createSession(db, { title: "Ideas", mode: "poll", deadline: T0 + HOUR, settings: { ideasOpen: true }, ...extra }, T0);
+    return { db, ...made };
+  };
+
+  it("starts in the adding stage, with no deadline yet and no options needed", () => {
+    const { db, id } = addingPoll();
+    expect(getSettings(db, id)).toMatchObject({ mode: "poll", phase: "setup", ideasOpen: true, deadline: null });
+  });
+  it("lets people add options but not vote until the organizer opens voting", () => {
+    const { db, id } = addingPoll({ options: ["Seed"] });
+    const token = join(db, id, "Ann").token;
+    const idea = addIdea(db, id, token, { title: "Mine" }, T0);
+    expect(code(() => setVote(db, id, token, idea.id, true))).not.toBeNull();
+    expect(getVotes(db, id, token)).toEqual([]);
+  });
+  it("needs two options and a closing time choice before it opens", () => {
+    const { db, id } = addingPoll({ options: ["Only one"] });
+    expect(code(() => applyAction(db, id, "start", T0, undefined, { deadline: T0 + DAY }))).toBe("bad_state");
+    addIdea(db, id, join(db, id, "Ann").token, { title: "Second" }, T0);
+    expect(code(() => applyAction(db, id, "start", T0))).toBe("bad_input"); // no choice made about when it ends
+    expect(code(() => applyAction(db, id, "start", T0, undefined, { deadline: T0 - 1 }))).toBe("bad_input"); // in the past
+    expect(getSettings(db, id).phase).toBe("setup");
+  });
+  it("opens with the chosen closing time, locks adding, and closes itself at that time", () => {
+    const { db, id } = addingPoll({ options: ["One", "Two"] });
+    const token = join(db, id, "Ann").token;
+    applyAction(db, id, "start", T0 + 10, undefined, { deadline: T0 + DAY });
+    expect(getSettings(db, id)).toMatchObject({ phase: "voting", deadline: T0 + DAY });
+    expect(code(() => addIdea(db, id, token, { title: "Late" }, T0 + 20))).toBe("ideas_closed");
+    const first = listIdeas(db, id)[0].id;
+    expect(setVote(db, id, token, first, true, T0 + 30)).toContain(first);
+    reconcile(db, id, T0 + DAY + 1);
+    expect(getSettings(db, id).phase).toBe("revealed");
+  });
+  it("can open with no closing time", () => {
+    const { db, id } = addingPoll({ options: ["One", "Two"] });
+    applyAction(db, id, "start", T0, undefined, { deadline: null });
+    expect(getSettings(db, id)).toMatchObject({ phase: "voting", deadline: null });
+  });
+  it("a normal open poll is unchanged: open at once, adding off", () => {
+    const { db, id } = openPoll();
+    expect(getSettings(db, id)).toMatchObject({ phase: "voting", ideasOpen: false });
+  });
+});
+
 describe("creating an open poll", () => {
   it("opens for votes straight away, with its deadline, method and options stored", () => {
     const { db, id } = openPoll({ method: "score" });

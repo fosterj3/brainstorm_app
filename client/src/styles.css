@@ -331,6 +331,12 @@ details.more { margin: 0.4rem 0; }
 details.more > summary { cursor: pointer; font-weight: 600; padding: 0.4rem 0; color: var(--brand); }
 details.more[open] > summary { margin-bottom: 0.4rem; }
 .field.reopen { margin-top: 1rem; }
+.group-pick { flex: 0 1 10rem; min-width: 0; }
+.allow-add { align-items: flex-start; gap: 0.6rem; margin: 0.9rem 0 0.4rem; padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: 10px; }
+.allow-add .hint { display: block; margin: 0.1rem 0 0; font-weight: 400; }
+.group-chips { list-style: none; margin: 0.3rem 0 0.6rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.group-chips li { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.3rem 0.2rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; background: var(--tint-1); }
+.chip-x { background: none; border: 0; padding: 0 0.4rem; font-size: 1.1rem; line-height: 1; color: var(--text); cursor: pointer; }
 .create-step { margin: 1.4rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); }
 .step-title { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 0.7rem; font-size: 1.15rem; }
 .field-error { color: var(--danger); font-weight: 600; margin: 0.2rem 0 0; font-size: 0.92rem; }

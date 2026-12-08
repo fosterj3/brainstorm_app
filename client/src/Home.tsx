@@ -85,7 +85,7 @@ const PHASE_LABEL: Record<string, string> = {
 /** The status line for a poll in the organizer's list. */
 const statusOf = (s: api.BoardSummary) =>
   s.mode === "poll"
-    ? s.phase === "voting" ? (s.deadline !== null ? `Open until ${formatWhen(s.deadline)}` : "Open") : "Closed"
+    ? s.phase === "setup" ? "Adding options" : s.phase === "voting" ? (s.deadline !== null ? `Open until ${formatWhen(s.deadline)}` : "Open") : "Closed"
     : PHASE_LABEL[s.phase] ?? s.phase;
 
 const daysAgo = (ms: number) => {

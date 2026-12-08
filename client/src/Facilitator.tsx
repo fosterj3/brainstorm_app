@@ -16,7 +16,7 @@ type Tab = "run" | "build" | "preview" | "results";
 
 /** The status chip text. Open polls are simply open or closed. */
 const phaseLabel = (s: Settings) =>
-  s.mode === "poll" ? (s.phase === "voting" ? "Open" : "Closed") : PHASE_LABEL[s.phase];
+  s.mode === "poll" ? (s.phase === "setup" ? "Adding options" : s.phase === "voting" ? "Open" : "Closed") : PHASE_LABEL[s.phase];
 
 /** The organizer's secret arrives in the link's #fragment (never sent to the server); keep it on this device. */
 function adoptKeyFromLink(sid: string) {
@@ -139,7 +139,9 @@ function Dashboard({ sid, onLostAccess }: { sid: string; onLostAccess: () => voi
               {welcome && <ReadyPanel sid={sid} title={state.board.title} mode={settings.mode} onDone={() => setWelcome(false)} />}
               <SharePanel sid={sid} counts={counts} />
               {settings.mode === "poll"
-                ? <PollControls sid={sid} state={state} run={run} onPresent={() => setPresenting(true)} onClosed={() => setTab("results")} />
+                ? settings.phase === "setup"
+                  ? <OpenForVoting sid={sid} state={state} run={run} />
+                  : <PollControls sid={sid} state={state} run={run} onPresent={() => setPresenting(true)} onClosed={() => setTab("results")} />
                 : <Controls sid={sid} state={state} run={run} onRevealed={() => setTab("results")} onPresent={() => setPresenting(true)} />}
               <ResponsesPanel sid={sid} state={state} run={run} />
               <SettingsPanel sid={sid} state={state} run={run} />
@@ -182,7 +184,7 @@ function Preview({ state }: { state: FacilitatorState }) {
       <p class="hint">This is what participants see, without the voting buttons.</p>
       <h1>{state.board.title}</h1>
       {state.board.subtitle && <p class="lead">{state.board.subtitle}</p>}
-      <Board columns={state.columns} ideas={state.ideas} showEmptyGroup={state.settings.ideasOpen} />
+      <Board columns={state.columns} ideas={state.ideas} showEmptyGroup={state.settings.ideasOpen && !state.columns.some((c) => c.kind === "normal")} />
     </section>
   );
 }
@@ -271,7 +273,63 @@ function SharePanel({ sid, counts }: { sid: string; counts: FacilitatorState["co
   );
 }
 
-/** Open polls: no start button, because voting is open from the start. Change the closing time, close early, or reopen. */
+const CLOSING_CHOICES: { value: string; label: string }[] = [
+  { value: "1", label: "In 1 day" },
+  { value: "2", label: "In 2 days" },
+  { value: "3", label: "In 3 days" },
+  { value: "7", label: "In 1 week" },
+  { value: "14", label: "In 2 weeks" },
+  { value: "none", label: "Never (I will close it myself)" },
+  { value: "custom", label: "Pick a date and time" },
+];
+
+/** An open poll that is still collecting options: you open it for voting when you are ready, and pick the closing time then. */
+function OpenForVoting({ sid, state, run }: { sid: string; state: FacilitatorState; run: Run }) {
+  const { counts } = state;
+  const optionCount = state.ideas.length;
+  const [closes, setCloses] = useState("7");
+  const [custom, setCustom] = useState(() => toLocalInput(Date.now() + 7 * 24 * 3600_000));
+  /** The closing time as the server wants it: null for none, undefined when the picked date is not usable. */
+  const closing = (): number | null | undefined =>
+    closes === "none" ? null : closes === "custom" ? fromLocalInput(custom) ?? undefined : Date.now() + Number(closes) * 24 * 3600_000;
+  const t = closing();
+  const unusable = t === undefined || (t !== null && t <= Date.now());
+  const needMore = optionCount < 2;
+  const open = () =>
+    confirm(
+      `Open the poll for voting?\n\nAdding options stops, and people can vote. ${t === null ? "It stays open until you close it." : `It closes ${formatWhen(t as number)}.`}`,
+    ) && run(() => api.adminAction(sid, "start", undefined, { deadline: t as number | null }));
+  return (
+    <section class="panel" aria-labelledby="h-controls">
+      <h2 id="h-controls">People are adding options</h2>
+      <p>
+        Share the participant link. People can read the options and add their own. Nobody can vote yet. When you open the poll for voting, adding stops.
+      </p>
+      <p class="stats">
+        <span><strong>{optionCount}</strong> {optionCount === 1 ? "option" : "options"} so far</span>
+        <span><strong>{counts.joined}</strong> joined</span>
+      </p>
+      <p class="hint">You can edit, merge or remove options on the Build the poll tab before you open voting.</p>
+      <div class="field">
+        <label for="open-closes">When should voting end?</label>
+        <div class="row wrap">
+          <select id="open-closes" value={closes} onChange={(e) => setCloses((e.target as HTMLSelectElement).value)}>
+            {CLOSING_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+          {closes === "custom" && <input type="datetime-local" aria-label="Closing date and time" value={custom} onInput={(e) => setCustom((e.target as HTMLInputElement).value)} />}
+        </div>
+        <span class="hint">The time counts from when you press Open for voting. Shown in your time zone.</span>
+      </div>
+      <p class="row">
+        <button class="primary" disabled={needMore || unusable} onClick={open}>Open for voting</button>
+      </p>
+      {needMore && <p class="hint">You need at least two options before you can open the poll for voting.</p>}
+      {!needMore && unusable && <p class="hint">Pick a closing time in the future.</p>}
+    </section>
+  );
+}
+
+/** Open polls: change the closing time, close early, or reopen. (A poll that collects options first starts in OpenForVoting.) */
 function PollControls({ sid, state, run, onPresent, onClosed }: { sid: string; state: FacilitatorState; run: Run; onPresent: () => void; onClosed: () => void }) {
   const { settings, counts } = state;
   const { deadline } = settings;
@@ -519,7 +577,7 @@ function SettingsPanel({ sid, state, run }: { sid: string; state: FacilitatorSta
           <label class="inline"><input type="radio" name="named" disabled={s.phase === "revealed"} checked={!s.namedResults} onChange={() => set({ namedResults: false })} /> Anonymous totals</label>
           <label class="inline"><input type="radio" name="named" disabled={s.phase === "revealed"} checked={s.namedResults} onChange={() => set({ namedResults: true })} /> Who voted for what</label>
         </fieldset>
-        {s.mode === "live" && (
+        {(s.mode === "live" || setup) && (
           <div class="field">
             <label class="inline">
               <input type="checkbox" checked={s.ideasOpen} onChange={(e) => set({ ideasOpen: (e.target as HTMLInputElement).checked })} />

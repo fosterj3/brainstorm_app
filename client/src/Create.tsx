@@ -52,6 +52,9 @@ function startFromLink() {
   return { template, method };
 }
 
+/** A group on the create screen. `mine` marks one the organizer typed in, which is kept even while it is empty. */
+type CreateGroup = TemplateGroup & { mine?: boolean };
+
 interface Problems {
   title?: string;
   options?: string;
@@ -80,7 +83,9 @@ export function CreateForm() {
   const [title, setTitle] = useState(t0?.title ?? "");
   const [prompt, setPrompt] = useState(t0?.prompt ?? "");
   const [options, setOptions] = useState<Opt[]>(() => (t0 ? optsFrom(t0) : []));
-  const [groups, setGroups] = useState<TemplateGroup[]>(t0?.groups ?? []);
+  const [groups, setGroups] = useState<CreateGroup[]>(t0?.groups ?? []);
+  const [newGroup, setNewGroup] = useState("");
+  const [addingGroup, setAddingGroup] = useState(""); // the group the next typed option goes in ("" for none)
   const [touched, setTouched] = useState(false); // typed something of their own, so a template should ask before replacing it
   const [adding, setAdding] = useState("");
   const [paste, setPaste] = useState("");
@@ -90,7 +95,7 @@ export function CreateForm() {
   const [customCloses, setCustomCloses] = useState(() => toLocalInput(Date.now() + 7 * DAY));
   const [votes, setVotes] = useState(t0?.votesPerPerson ?? 3);
   const [named, setNamed] = useState(false);
-  const [allowAdd, setAllowAdd] = useState(true);
+  const [allowAdd, setAllowAdd] = useState(false);
   const [shareResults, setShareResults] = useState(false);
   const [problems, setProblems] = useState<Problems>({});
   const [error, setError] = useState("");
@@ -115,6 +120,7 @@ export function CreateForm() {
       setPrompt("");
       setOptions([]);
       setGroups([]);
+      setAddingGroup("");
       setMethod("dots");
       setVotes(3);
       setCloses("7");
@@ -133,7 +139,7 @@ export function CreateForm() {
     const text = adding.trim().replace(/\s+/g, " ").slice(0, 120);
     if (!text) return;
     if (options.length >= MAX_OPTIONS) return setError(`A poll can have at most ${MAX_OPTIONS} options.`);
-    setOptions([...options, { key: ++keySeed, title: text }]);
+    setOptions([...options, { key: ++keySeed, title: text, group: addingGroup || undefined }]);
     setAdding("");
     setTouched(true);
     clear("options");
@@ -154,6 +160,24 @@ export function CreateForm() {
     setOptions(options.filter((o) => o.key !== key));
     setTouched(true);
   };
+  const setGroupOf = (key: number, group: string) => {
+    setOptions(options.map((o) => (o.key === key ? { ...o, group: group || undefined } : o)));
+    setTouched(true);
+  };
+  const addGroup = () => {
+    const name = newGroup.trim().replace(/\s+/g, " ").slice(0, 60);
+    if (!name) return;
+    if (groups.some((g) => g.name.toLowerCase() === name.toLowerCase())) return setNewGroup("");
+    setGroups([...groups, { name, mine: true }]);
+    setNewGroup("");
+    setTouched(true);
+  };
+  const removeGroup = (name: string) => {
+    setGroups(groups.filter((g) => g.name !== name));
+    setOptions(options.map((o) => (o.group === name ? { ...o, group: undefined } : o)));
+    if (addingGroup === name) setAddingGroup("");
+    setTouched(true);
+  };
 
   const fresh = onlyNew(options.map((o) => o.title), parseList(paste));
   const optionCount = options.filter((o) => o.title.trim()).length;
@@ -168,10 +192,14 @@ export function CreateForm() {
   const chosen = METHODS.find((m) => m.id === method)!;
   const methodLabel = chosen.label.toLowerCase();
   const howTheyChoose = method === "dots" ? `Everyone gets ${votes} ${votes === 1 ? "vote" : "votes"} to spend on their favorites.` : chosen.blurb;
+  const needsTwo = mode === "poll" && !allowAdd; // an open poll that lets people add options can start with none
+  const addingFirst = mode === "poll" && allowAdd;
   const summary =
-    mode === "poll"
-      ? `Open poll, ${methodLabel}. ${when === null ? "It stays open until you close it." : when === undefined ? "Pick a closing time." : `It closes ${formatWhen(when)}.`}`
-      : `Live session, ${methodLabel}. You start and stop the voting.`;
+    addingFirst
+      ? `Open poll, ${methodLabel}. People add options first. When you open it for voting, you choose when it closes.`
+      : mode === "poll"
+        ? `Open poll, ${methodLabel}. ${when === null ? "It stays open until you close it." : when === undefined ? "Pick a closing time." : `It closes ${formatWhen(when)}.`}`
+        : `Live session, ${methodLabel}. ${allowAdd ? "People add options first. " : ""}You start and stop the voting.`;
 
   /** Show what is wrong next to the field and put the cursor there. */
   const fail = (found: Problems, focusId: string) => {
@@ -184,12 +212,12 @@ export function CreateForm() {
     e.preventDefault();
     const list = options.map((o) => ({ ...o, title: o.title.trim() })).filter((o) => o.title);
     if (!title.trim()) return fail({ title: "Give your poll a title so people know what they are voting on." }, "c-title");
-    if (mode === "poll" && list.length < MIN_OPTIONS) {
-      return fail({ options: `Add at least ${MIN_OPTIONS} options for people to choose between. You have ${list.length}.` }, "c-add");
+    if (needsTwo && list.length < MIN_OPTIONS) {
+      return fail({ options: `Add at least ${MIN_OPTIONS} options for people to choose between, or tick the box to let participants add them. You have ${list.length}.` }, "c-add");
     }
-    const closing = deadline();
-    if (mode === "poll" && closing === undefined) return fail({ closes: "Pick a date and time for the poll to close." }, "c-closes");
-    if (mode === "poll" && closing !== null && closing! <= Date.now()) return fail({ closes: "Choose a closing time in the future." }, "c-closes");
+    const closing = addingFirst ? null : deadline();
+    if (mode === "poll" && !addingFirst && closing === undefined) return fail({ closes: "Pick a date and time for the poll to close." }, "c-closes");
+    if (mode === "poll" && !addingFirst && closing !== null && closing! <= Date.now()) return fail({ closes: "Choose a closing time in the future." }, "c-closes");
     setBusy(true);
     setError("");
     setProblems({});
@@ -202,11 +230,11 @@ export function CreateForm() {
         mode,
         deadline: mode === "poll" && closing !== null ? closing : undefined,
         options: list.map(({ key: _k, ...o }) => o),
-        groups: groups.filter((g) => used.has(g.name)),
+        groups: groups.filter((g) => g.mine || used.has(g.name)).map(({ mine: _m, ...g }) => g),
         settings: {
           votesPerPerson: method === "dots" ? votes : undefined,
           namedResults: named,
-          ideasOpen: mode === "live" ? allowAdd : undefined,
+          ideasOpen: allowAdd,
           shareResults: mode === "poll" ? shareResults : undefined,
         },
       });
@@ -275,6 +303,12 @@ export function CreateForm() {
                 {options.map((o, i) => (
                   <li key={o.key}>
                     <input aria-label={`Option ${i + 1}`} value={o.title} maxLength={120} onInput={(e) => edit(o.key, (e.target as HTMLInputElement).value)} />
+                    {groups.length > 0 && (
+                      <select class="group-pick" aria-label={`Group for option ${i + 1}`} value={o.group ?? ""} onChange={(e) => setGroupOf(o.key, (e.target as HTMLSelectElement).value)}>
+                        <option value="">No group</option>
+                        {groups.map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
+                      </select>
+                    )}
                     <button type="button" class="step" aria-label={`Remove option ${i + 1}: ${o.title}`} onClick={() => remove(o.key)}>×</button>
                   </li>
                 ))}
@@ -287,12 +321,19 @@ export function CreateForm() {
                 onInput={(e) => setAdding((e.target as HTMLInputElement).value)}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOne(); } }}
               />
+              {groups.length > 0 && (
+                <select class="group-pick" aria-label="Group for the next option" value={addingGroup} onChange={(e) => setAddingGroup((e.target as HTMLSelectElement).value)}>
+                  <option value="">No group</option>
+                  {groups.map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
+                </select>
+              )}
               <button type="button" class="secondary" disabled={!adding.trim()} onClick={addOne}>Add</button>
             </div>
-            <p class={`count-line${mode === "poll" && optionCount < MIN_OPTIONS ? " need" : ""}`} role="status" aria-live="polite">
+            <p class={`count-line${needsTwo && optionCount < MIN_OPTIONS ? " need" : ""}`} role="status" aria-live="polite">
               {optionCount} {optionCount === 1 ? "option" : "options"} added
-              {mode === "poll" && optionCount < MIN_OPTIONS && `. You need at least ${MIN_OPTIONS}.`}
-              {mode === "live" && optionCount === 0 && ". You can add them later, or let participants add their own."}
+              {needsTwo && optionCount < MIN_OPTIONS && `. You need at least ${MIN_OPTIONS}, or let participants add them (below).`}
+              {!needsTwo && optionCount === 0 && !allowAdd && ". You can add them later."}
+              {allowAdd && optionCount === 0 && ". That's fine, participants will add them."}
             </p>
             {problems.options && <p class="field-error" id="e-options" role="alert">{problems.options}</p>}
             <details class="more paste">
@@ -304,6 +345,41 @@ export function CreateForm() {
               </button>
             </details>
           </div>
+
+          <label class="inline allow-add">
+            <input type="checkbox" checked={allowAdd} onChange={(e) => setAllowAdd((e.target as HTMLInputElement).checked)} />
+            <span>
+              <strong>Let participants add their own options</strong>
+              <span class="hint">
+                {mode === "poll"
+                  ? "People add options first. When you're ready, you open the poll for voting and adding stops."
+                  : "People add options before you start the voting. Adding stops when you press Start voting."}
+              </span>
+            </span>
+          </label>
+
+          <details class="more groups-box" open={groups.length > 0 ? true : undefined}>
+            <summary>Sort the options into groups (optional)</summary>
+            <p class="hint">Groups put related options under a heading, like Notice, Surprise and Wonder. When participants add options, each group gets its own "Add" button.</p>
+            {groups.length > 0 && (
+              <ul class="group-chips">
+                {groups.map((g) => (
+                  <li key={g.name}>
+                    <span>{g.name}</span>
+                    <button type="button" class="chip-x" aria-label={`Remove group ${g.name}`} onClick={() => removeGroup(g.name)}>×</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div class="row">
+              <input
+                aria-label="New group name" value={newGroup} maxLength={60} placeholder="Group name, for example Notice"
+                onInput={(e) => setNewGroup((e.target as HTMLInputElement).value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addGroup(); } }}
+              />
+              <button type="button" class="secondary" disabled={!newGroup.trim()} onClick={addGroup}>Add group</button>
+            </div>
+          </details>
         </section>
 
         <section class="create-step" aria-labelledby="s-how">
@@ -320,7 +396,12 @@ export function CreateForm() {
             </label>
           </fieldset>
 
-          {mode === "poll" && (
+          {addingFirst && (
+            <p class="hint">
+              You'll choose when voting ends at the moment you open the poll for voting, once people have added their options.
+            </p>
+          )}
+          {mode === "poll" && !addingFirst && (
             <div class="field">
               <label for="c-closes">When should voting end?</label>
               <select id="c-closes" value={closes} aria-invalid={problems.closes ? "true" : undefined} aria-describedby={problems.closes ? "e-closes" : undefined}
@@ -375,13 +456,7 @@ export function CreateForm() {
                 Show everyone the results when voting ends (always anonymous)
               </label>
             )}
-            {mode === "live" && (
-              <label class="inline">
-                <input type="checkbox" checked={allowAdd} onChange={(e) => setAllowAdd((e.target as HTMLInputElement).checked)} />
-                Let participants add their own options before voting starts
-              </label>
-            )}
-            <p class="hint">After you create the poll you can also add groups, longer details for each option, and change these settings.</p>
+            <p class="hint">After you create the poll you can also add longer details for each option, and change these settings.</p>
           </details>
         </section>
 

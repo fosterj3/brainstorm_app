@@ -130,7 +130,7 @@ function Voting(props: { sid: string; data: BoardData; setData: SetData; refresh
   const voting = settings.phase === "voting";
   const { timer } = settings;
   const poll = settings.mode === "poll";
-  const closed = poll && settings.phase !== "voting";
+  const closed = poll && settings.phase !== "voting" && settings.phase !== "setup"; // an open poll still collecting options is not closed
   const canSuggest = settings.ideasOpen && settings.phase === "setup" && settings.ideasPerPerson - me!.ideasAdded > 0;
   const ideasClosed = settings.ideasOpen && settings.phase !== "setup";
 
@@ -345,7 +345,7 @@ function Voting(props: { sid: string; data: BoardData; setData: SetData; refresh
             columns={columns}
             ideas={ideas}
             vote={{ method, votes, ballot, limits, enabled: voting, full: method === "dots" && full, onToggle: toggle, onSetValue: setValue }}
-            showEmptyGroup={canSuggest || ideasClosed}
+            showEmptyGroup={(canSuggest || ideasClosed) && !columns.some((c) => c.kind === "normal")}
             addTile={addTile}
           />
         )}

@@ -158,6 +158,16 @@ export function applyAction(db: DB, sid: string, action: Action, now: number, se
     switch (action) {
       case "start": {
         need(s.phase === "setup", "Voting has already started.");
+        if (s.mode === "poll") {
+          // An open poll that let people add options opens for voting here. The closing time is chosen now (or none).
+          const { n } = db.prepare("SELECT COUNT(*) AS n FROM ideas WHERE session_id = ?").get(sid) as { n: number };
+          need(n >= 2, "Add at least two options before opening the poll for voting.");
+          if (extra.deadline === undefined) throw new VoteError("bad_input", "Choose when voting ends, or choose no closing time.");
+          setSetting(db, sid, "deadline", extra.deadline === null ? null : checkDeadline(extra.deadline, now));
+          setSetting(db, sid, "phase", "voting");
+          writeTimer(db, sid, { state: "stopped" });
+          return;
+        }
         setSetting(db, sid, "phase", "voting");
         if (timer.durationSec) writeTimer(db, sid, { state: "running", endsAt: now + timer.durationSec * 1000 });
         else writeTimer(db, sid, { state: "stopped" });

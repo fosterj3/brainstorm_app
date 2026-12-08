@@ -50,7 +50,7 @@ Canonical links, the sitemap and share images need the site's full address. By d
 
 ## Two ways to run a poll
 
-- **Open poll** (the default on the create screen): people vote any time before it closes. Set a closing time, or none and close it yourself. Best for groups in different places or time zones. It takes votes from the moment it is created.
+- **Open poll** (the default on the create screen): people vote any time before it closes. Set a closing time, or none and close it yourself. Best for groups in different places or time zones. It takes votes from the moment it is created, unless you tick "Let participants add their own options". Then people add options first (in any group), and you press **Open for voting** and pick the closing time.
 - **Live session**: you run it with everyone together. Build the poll, share the link, start voting (with an optional timer), lock and reveal. This is the original flow.
 
 Both use the same options, groups and voting methods.
